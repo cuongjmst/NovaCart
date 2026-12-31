@@ -12,8 +12,11 @@ const STATUS_LABEL: Record<string, string> = {
   PENDING: "Chờ xác nhận",
   CONFIRMED: "Đã xác nhận",
   SHIPPING: "Đang giao",
+  DELIVERED: "Đã giao",
   COMPLETED: "Hoàn tất",
   CANCELLED: "Đã huỷ",
+  RETURN_REQUESTED: "Yêu cầu trả hàng",
+  RETURNED: "Đã hoàn trả",
 };
 
 export default function OrderDetailPage() {

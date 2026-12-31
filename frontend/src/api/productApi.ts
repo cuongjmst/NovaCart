@@ -1,5 +1,22 @@
 import { apiClient } from './apiClient'
 
+export interface CategoryDto {
+  categoryId: number
+  categoryName: string
+  slug: string
+}
+
+export interface ProductSummaryDto {
+  productId: number
+  productName: string
+  slug: string
+  price: number
+  salePrice: number | null
+  thumbnailUrl: string | null
+  categoryName: string | null
+  brandName: string | null
+}
+
 export interface ProductVariantDto {
   variantId: number
   size: string
@@ -19,9 +36,58 @@ export interface ProductDetailDto {
   brandName: string | null
   imageUrls: string[]
   variants: ProductVariantDto[]
-  // Sprint 4: rating tổng hợp, đã tính sẵn ở backend
   averageRating: number
   reviewCount: number
+}
+
+export interface PageResponse<T> {
+  content: T[]
+  currentPage: number
+  totalPages: number
+  totalElements: number
+  last: boolean
+}
+
+export async function getCategoriesApi(): Promise<CategoryDto[]> {
+  const { data } = await apiClient.get<CategoryDto[]>('/home/categories')
+  return data
+}
+
+export async function getNewestProductsApi(page = 0, size = 8): Promise<PageResponse<ProductSummaryDto>> {
+  const { data } = await apiClient.get<PageResponse<ProductSummaryDto>>('/home/products/newest', {
+    params: { page, size },
+  })
+  return data
+}
+
+export async function getOnSaleProductsApi(page = 0, size = 4): Promise<PageResponse<ProductSummaryDto>> {
+  const { data } = await apiClient.get<PageResponse<ProductSummaryDto>>('/home/products/sale', {
+    params: { page, size },
+  })
+  return data
+}
+
+export async function getProductsByCategoryApi(
+  categoryId: number,
+  page = 0,
+  size = 12,
+): Promise<PageResponse<ProductSummaryDto>> {
+  const { data } = await apiClient.get<PageResponse<ProductSummaryDto>>(
+    `/home/products/category/${categoryId}`,
+    { params: { page, size } },
+  )
+  return data
+}
+
+export async function searchProductsApi(
+  keyword: string,
+  page = 0,
+  size = 12,
+): Promise<PageResponse<ProductSummaryDto>> {
+  const { data } = await apiClient.get<PageResponse<ProductSummaryDto>>('/home/products/search', {
+    params: { keyword, page, size },
+  })
+  return data
 }
 
 export async function getProductDetailApi(productId: number): Promise<ProductDetailDto> {
@@ -39,15 +105,6 @@ export interface ReviewDto {
   createdAt: string
 }
 
-export interface PageResponse<T> {
-  content: T[]
-  currentPage: number
-  totalPages: number
-  totalElements: number
-  last: boolean
-}
-
-// GET công khai — nằm dưới /home/** nên KHÔNG cần token, ai cũng xem được
 export async function getProductReviewsApi(productId: number, page = 0, size = 10) {
   const { data } = await apiClient.get<PageResponse<ReviewDto>>(
     `/home/products/${productId}/reviews`,
@@ -56,8 +113,6 @@ export async function getProductReviewsApi(productId: number, page = 0, size = 1
   return data
 }
 
-// POST nằm ở path RIÊNG /api/reviews/** (không phải /home/**) — bắt buộc đăng nhập,
-// xem chú thích trong ReviewController.java ở backend để hiểu lý do tách path
 export async function createReviewApi(productId: number, rating: number, comment: string) {
   const { data } = await apiClient.post<ReviewDto>(`/reviews/products/${productId}`, { rating, comment })
   return data

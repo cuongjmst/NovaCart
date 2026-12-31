@@ -17,6 +17,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class HomeController {
 
+    private static final int MAX_PAGE_SIZE = 100;
+
     private final HomeService homeService;
 
     @GetMapping("/categories")
@@ -28,8 +30,7 @@ public class HomeController {
     public PageResponse<ProductResponse> getNewestProducts(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "12") int size) {
-        Pageable pageable = PageRequest.of(page, size);
-        return homeService.getNewestProducts(pageable);
+        return homeService.getNewestProducts(safePage(page, size));
     }
 
     @GetMapping("/products/category/{categoryId}")
@@ -37,29 +38,36 @@ public class HomeController {
             @PathVariable Integer categoryId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "12") int size) {
-        Pageable pageable = PageRequest.of(page, size);
-        return homeService.getProductsByCategory(categoryId, pageable);
+        return homeService.getProductsByCategory(categoryId, safePage(page, size));
     }
 
     @GetMapping("/products/sale")
     public PageResponse<ProductResponse> getOnSaleProducts(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "12") int size) {
-        Pageable pageable = PageRequest.of(page, size);
-        return homeService.getOnSaleProducts(pageable);
+        return homeService.getOnSaleProducts(safePage(page, size));
     }
 
     @GetMapping("/products/{productId}")
     public ProductDetailResponse getProductDetail(@PathVariable Long productId) {
-    return homeService.getProductDetail(productId);
-}
+        return homeService.getProductDetail(productId);
+    }
 
     @GetMapping("/products/search")
     public PageResponse<ProductResponse> searchProducts(
-            @RequestParam String keyword,
+            @RequestParam(defaultValue = "") String keyword,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "12") int size) {
-        Pageable pageable = PageRequest.of(page, size);
-        return homeService.searchProducts(keyword, pageable);
+        String trimmed = keyword == null ? "" : keyword.trim();
+        if (trimmed.isEmpty()) {
+            return homeService.getNewestProducts(safePage(page, size));
+        }
+        return homeService.searchProducts(trimmed, safePage(page, size));
+    }
+
+    private Pageable safePage(int page, int size) {
+        int safeP = Math.max(page, 0);
+        int safeS = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        return PageRequest.of(safeP, safeS);
     }
 }

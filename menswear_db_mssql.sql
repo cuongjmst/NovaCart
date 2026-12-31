@@ -1,6 +1,7 @@
 -- =====================================================
--- DATABASE: Website bán quần áo nam (JavaWeb + SQL + React)
+-- DATABASE: NovaCart — Website bán quần áo nam (Spring Boot + SQL Server + React)
 -- DBMS: Microsoft SQL Server (T-SQL)
+-- Schema đồng bộ với thực tế database menswear_shop & JPA Entities
 -- =====================================================
 
 IF DB_ID('menswear_shop') IS NOT NULL
@@ -22,28 +23,35 @@ GO
 
 CREATE TABLE roles (
     role_id     INT IDENTITY(1,1) PRIMARY KEY,
-    role_name   NVARCHAR(50) NOT NULL UNIQUE   -- ADMIN, CUSTOMER, STAFF...
+    role_name   NVARCHAR(50) NOT NULL UNIQUE   -- ADMIN, CUSTOMER, STAFF
 );
 GO
 
 INSERT INTO roles (role_name) VALUES (N'ADMIN'), (N'CUSTOMER'), (N'STAFF');
 GO
 
+CREATE TABLE role_permission (
+    permission_code VARCHAR(50) NOT NULL,
+    role_name       VARCHAR(20) NOT NULL,
+    granted         BIT NOT NULL DEFAULT 1,
+    PRIMARY KEY (permission_code, role_name)
+);
+GO
+
 CREATE TABLE users (
     user_id         BIGINT IDENTITY(1,1) PRIMARY KEY,
     username        NVARCHAR(50)  NOT NULL UNIQUE,
-    password        NVARCHAR(255) NOT NULL,        -- lưu hash (BCrypt)
+    password        NVARCHAR(255) NOT NULL,        -- BCrypt hash
     email           NVARCHAR(100) NOT NULL UNIQUE,
     full_name       NVARCHAR(100),
     phone           NVARCHAR(20),
     avatar_url      NVARCHAR(255),
-    is_active       BIT DEFAULT 1,                  -- khóa/mở tài khoản
+    is_active       BIT DEFAULT 1,
     created_at      DATETIME2 DEFAULT SYSDATETIME(),
     updated_at      DATETIME2 DEFAULT SYSDATETIME()
 );
 GO
 
--- Một user có thể có nhiều role (thiết kế linh hoạt, dù thường chỉ 1)
 CREATE TABLE user_roles (
     user_id     BIGINT NOT NULL,
     role_id     INT NOT NULL,
@@ -53,7 +61,6 @@ CREATE TABLE user_roles (
 );
 GO
 
--- Địa chỉ giao hàng của khách hàng (1 user có nhiều địa chỉ)
 CREATE TABLE addresses (
     address_id      BIGINT IDENTITY(1,1) PRIMARY KEY,
     user_id         BIGINT NOT NULL,
@@ -64,6 +71,8 @@ CREATE TABLE addresses (
     ward            NVARCHAR(100),
     detail_address  NVARCHAR(255),
     is_default      BIT DEFAULT 0,
+    latitude        FLOAT NULL,
+    longitude       FLOAT NULL,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 GO
@@ -74,17 +83,18 @@ GO
 
 CREATE TABLE categories (
     category_id     INT IDENTITY(1,1) PRIMARY KEY,
-    category_name   NVARCHAR(100) NOT NULL,        -- Áo thun, Quần jean, Áo sơ mi...
-    parent_id       INT NULL,                       -- danh mục cha (NULL nếu là gốc)
+    category_name   NVARCHAR(100) NOT NULL,
+    parent_id       INT NULL,
     slug            NVARCHAR(150) UNIQUE,
     description     NVARCHAR(MAX),
     is_active       BIT DEFAULT 1,
+    image_url       VARCHAR(255) NULL,
     FOREIGN KEY (parent_id) REFERENCES categories(category_id)
 );
 GO
 
 -- =====================================================
--- 3. THƯƠNG HIỆU (gợi ý thêm - nhiều shop quần áo cần)
+-- 3. THƯƠNG HIỆU (BRAND)
 -- =====================================================
 
 CREATE TABLE brands (
@@ -95,7 +105,7 @@ CREATE TABLE brands (
 GO
 
 -- =====================================================
--- 4. SẢN PHẨM (PRODUCT)
+-- 4. SẢN PHẨM (PRODUCT), ẢNH & BIẾN THỂ
 -- =====================================================
 
 CREATE TABLE products (
@@ -105,38 +115,36 @@ CREATE TABLE products (
     description     NVARCHAR(MAX),
     category_id     INT NOT NULL,
     brand_id        INT NULL,
-    price           DECIMAL(12,2) NOT NULL,         -- giá gốc
-    sale_price      DECIMAL(12,2) NULL,             -- giá khuyến mãi (nếu có)
-    material        NVARCHAR(100),                  -- chất liệu: cotton, kaki...
+    price           DECIMAL(12,2) NOT NULL,
+    sale_price      DECIMAL(12,2) NULL,
+    material        NVARCHAR(100),
     status          NVARCHAR(20) DEFAULT 'ACTIVE'
                         CHECK (status IN ('ACTIVE','INACTIVE','OUT_OF_STOCK')),
     created_at      DATETIME2 DEFAULT SYSDATETIME(),
     updated_at      DATETIME2 DEFAULT SYSDATETIME(),
-    created_by      BIGINT NULL,                    -- admin nào tạo sản phẩm
+    created_by      BIGINT NULL,
     FOREIGN KEY (category_id) REFERENCES categories(category_id),
     FOREIGN KEY (brand_id) REFERENCES brands(brand_id),
     FOREIGN KEY (created_by) REFERENCES users(user_id)
 );
 GO
 
--- Ảnh sản phẩm: 1 sản phẩm có nhiều ảnh
 CREATE TABLE product_images (
     image_id        BIGINT IDENTITY(1,1) PRIMARY KEY,
     product_id      BIGINT NOT NULL,
     image_url       NVARCHAR(255) NOT NULL,
-    is_thumbnail    BIT DEFAULT 0,                  -- ảnh đại diện hiển thị ở danh sách
+    is_thumbnail    BIT DEFAULT 0,
     display_order   INT DEFAULT 0,
     FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
 );
 GO
 
--- Biến thể sản phẩm: size + màu + số lượng tồn kho riêng (gợi ý quan trọng cho shop quần áo)
 CREATE TABLE product_variants (
     variant_id      BIGINT IDENTITY(1,1) PRIMARY KEY,
     product_id      BIGINT NOT NULL,
-    size            NVARCHAR(20) NOT NULL,          -- S, M, L, XL, XXL...
-    color           NVARCHAR(50) NOT NULL,           -- Đen, Trắng, Xanh...
-    sku             NVARCHAR(100) UNIQUE,            -- mã quản lý kho
+    size            NVARCHAR(20) NOT NULL,
+    color           NVARCHAR(50) NOT NULL,
+    sku             NVARCHAR(100) UNIQUE,
     stock_quantity  INT DEFAULT 0,
     CONSTRAINT uq_product_size_color UNIQUE (product_id, size, color),
     FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
@@ -144,12 +152,13 @@ CREATE TABLE product_variants (
 GO
 
 -- =====================================================
--- 5. GIỎ HÀNG (CART) - gợi ý thêm
+-- 5. GIỎ HÀNG (CART) & YÊU THÍCH (WISHLIST)
 -- =====================================================
 
 CREATE TABLE carts (
     cart_id     BIGINT IDENTITY(1,1) PRIMARY KEY,
     user_id     BIGINT NOT NULL UNIQUE,
+    created_at  DATETIME2 DEFAULT SYSDATETIME(),
     updated_at  DATETIME2 DEFAULT SYSDATETIME(),
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
@@ -165,25 +174,54 @@ CREATE TABLE cart_items (
 );
 GO
 
+CREATE TABLE wishlist (
+    wishlist_id BIGINT IDENTITY(1,1) PRIMARY KEY,
+    user_id     BIGINT NOT NULL,
+    product_id  BIGINT NOT NULL,
+    created_at  DATETIME2 DEFAULT SYSDATETIME(),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE
+);
+GO
+
 -- =====================================================
--- 6. ĐƠN HÀNG (ORDER) - gợi ý thêm
+-- 6. ĐƠN HÀNG (ORDER & ORDER ITEMS) - Online + POS + Voucher Snapshot
 -- =====================================================
 
 CREATE TABLE orders (
-    order_id        BIGINT IDENTITY(1,1) PRIMARY KEY,
-    user_id         BIGINT NOT NULL,
-    address_id      BIGINT NULL,
-    order_code      NVARCHAR(50) UNIQUE,
-    total_amount    DECIMAL(14,2) NOT NULL,
-    status          NVARCHAR(20) DEFAULT 'PENDING'
-                        CHECK (status IN ('PENDING','CONFIRMED','SHIPPING','COMPLETED','CANCELLED')),
-    payment_method  NVARCHAR(20) DEFAULT 'COD'
-                        CHECK (payment_method IN ('COD','BANK_TRANSFER','MOMO','VNPAY')),
-    payment_status  NVARCHAR(20) DEFAULT 'UNPAID'
-                        CHECK (payment_status IN ('UNPAID','PAID','REFUNDED')),
-    note            NVARCHAR(255),
-    created_at      DATETIME2 DEFAULT SYSDATETIME(),
-    updated_at      DATETIME2 DEFAULT SYSDATETIME(),
+    order_id              BIGINT IDENTITY(1,1) PRIMARY KEY,
+    user_id               BIGINT NULL,
+    address_id            BIGINT NULL,
+    order_code            NVARCHAR(50) UNIQUE,
+    receiver_name         NVARCHAR(100) NULL,
+    phone                 NVARCHAR(20) NULL,
+    shipping_address      NVARCHAR(500) NULL,
+    subtotal_amount       DECIMAL(14,2) NULL,
+    discount_amount       DECIMAL(12,2) NOT NULL DEFAULT 0,
+    voucher_code          NVARCHAR(50) NULL,
+    shipping_fee          DECIMAL(12,2) NOT NULL DEFAULT 0,
+    total_amount          DECIMAL(14,2) NOT NULL,
+    order_type            NVARCHAR(10) NOT NULL DEFAULT 'ONLINE'
+                              CONSTRAINT CK_orders_order_type CHECK (order_type IN ('ONLINE','POS')),
+    cashier_id            BIGINT NULL,
+    status                NVARCHAR(20) DEFAULT 'PENDING'
+                              CONSTRAINT CK_orders_status CHECK (status IN (
+                                  'PENDING','CONFIRMED','SHIPPING','DELIVERED',
+                                  'COMPLETED','CANCELLED','RETURN_REQUESTED','RETURNED'
+                              )),
+    payment_method        NVARCHAR(20) DEFAULT 'COD'
+                              CHECK (payment_method IN ('COD','BANK_TRANSFER','MOMO','VNPAY')),
+    payment_status        NVARCHAR(20) DEFAULT 'UNPAID'
+                              CHECK (payment_status IN ('UNPAID','PAID','REFUNDED')),
+    note                  NVARCHAR(500),
+    return_reason         NVARCHAR(500) NULL,
+    returned_at           DATETIME2 NULL,
+    return_account_holder VARCHAR(100) NULL,
+    return_account_number VARCHAR(50) NULL,
+    return_bank_name      VARCHAR(100) NULL,
+    version               BIGINT NULL,
+    created_at            DATETIME2 DEFAULT SYSDATETIME(),
+    updated_at            DATETIME2 DEFAULT SYSDATETIME(),
     FOREIGN KEY (user_id) REFERENCES users(user_id),
     FOREIGN KEY (address_id) REFERENCES addresses(address_id)
 );
@@ -192,19 +230,20 @@ GO
 CREATE TABLE order_items (
     order_item_id   BIGINT IDENTITY(1,1) PRIMARY KEY,
     order_id        BIGINT NOT NULL,
-    variant_id      BIGINT NOT NULL,
-    product_name    NVARCHAR(200) NOT NULL,  -- lưu lại tên tại thời điểm mua
+    variant_id      BIGINT NULL,
+    product_name    NVARCHAR(200) NOT NULL,
     size            NVARCHAR(20),
     color           NVARCHAR(50),
-    unit_price      DECIMAL(12,2) NOT NULL,  -- giá tại thời điểm mua
+    unit_price      DECIMAL(12,2) NOT NULL,
     quantity        INT NOT NULL,
+    subtotal        DECIMAL(12,2) NOT NULL,
     FOREIGN KEY (order_id) REFERENCES orders(order_id) ON DELETE CASCADE,
     FOREIGN KEY (variant_id) REFERENCES product_variants(variant_id)
 );
 GO
 
 -- =====================================================
--- 7. ĐÁNH GIÁ SẢN PHẨM (REVIEW) - gợi ý thêm
+-- 7. ĐÁNH GIÁ SẢN PHẨM (REVIEW)
 -- =====================================================
 
 CREATE TABLE reviews (
@@ -212,7 +251,7 @@ CREATE TABLE reviews (
     product_id  BIGINT NOT NULL,
     user_id     BIGINT NOT NULL,
     rating      TINYINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
-    comment     NVARCHAR(MAX),
+    comment     NVARCHAR(1000),
     created_at  DATETIME2 DEFAULT SYSDATETIME(),
     FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
@@ -220,24 +259,26 @@ CREATE TABLE reviews (
 GO
 
 -- =====================================================
--- 8. MÃ GIẢM GIÁ (VOUCHER) - gợi ý thêm
+-- 8. MÃ GIẢM GIÁ (VOUCHER)
 -- =====================================================
 
 CREATE TABLE vouchers (
-    voucher_id      INT IDENTITY(1,1) PRIMARY KEY,
-    code            NVARCHAR(50) UNIQUE NOT NULL,
-    discount_type   NVARCHAR(10) NOT NULL CHECK (discount_type IN ('PERCENT','AMOUNT')),
-    discount_value  DECIMAL(12,2) NOT NULL,
-    min_order_value DECIMAL(12,2) DEFAULT 0,
-    start_date      DATE,
-    end_date        DATE,
-    usage_limit     INT DEFAULT 0,
-    is_active       BIT DEFAULT 1
+    voucher_id          INT IDENTITY(1,1) PRIMARY KEY,
+    code                NVARCHAR(50) UNIQUE NOT NULL,
+    discount_type       NVARCHAR(10) NOT NULL CHECK (discount_type IN ('PERCENT','AMOUNT')),
+    discount_value      DECIMAL(12,2) NOT NULL,
+    min_order_value     DECIMAL(12,2) DEFAULT 0,
+    max_discount_amount DECIMAL(12,2) NULL,
+    used_count          INT NOT NULL DEFAULT 0,
+    start_date          DATE,
+    end_date            DATE,
+    usage_limit         INT DEFAULT 0,
+    is_active           BIT DEFAULT 1
 );
 GO
 
 -- =====================================================
--- INDEX để tăng tốc truy vấn thường dùng
+-- INDEX
 -- =====================================================
 
 CREATE INDEX idx_products_category ON products(category_id);
@@ -248,10 +289,9 @@ CREATE INDEX idx_orders_status     ON orders(status);
 GO
 
 -- =====================================================
--- DỮ LIỆU MẪU (SEED DATA)
+-- DỮ LIỆU MẪU CƠ BẢN (SEED DATA)
 -- =====================================================
 
--- Admin mặc định (password nên hash bằng BCrypt khi insert thật, đây chỉ là placeholder)
 INSERT INTO users (username, password, email, full_name, is_active)
 VALUES (N'admin', N'$2a$10$hashedpasswordplaceholder', N'admin@menswear.com', N'Quản trị viên', 1);
 GO
@@ -260,15 +300,12 @@ INSERT INTO user_roles (user_id, role_id)
 SELECT user_id, role_id FROM users, roles WHERE username = N'admin' AND role_name = N'ADMIN';
 GO
 
--- Danh mục mẫu
 INSERT INTO categories (category_name, slug) VALUES
-(N'Áo thun', N'ao-thun'),
-(N'Áo sơ mi', N'ao-so-mi'),
-(N'Quần jean', N'quan-jean'),
-(N'Quần tây', N'quan-tay'),
-(N'Áo khoác', N'ao-khoac');
+(N'Áo', N'ao'),
+(N'Quần', N'quan'),
+(N'Đồ mặc trong', N'do-mac-trong'),
+(N'Suit & Blazer', N'suit-blazer');
 GO
 
--- Thương hiệu mẫu
 INSERT INTO brands (brand_name) VALUES (N'Local Brand'), (N'No Brand');
 GO

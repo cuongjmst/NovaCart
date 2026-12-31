@@ -1,34 +1,16 @@
-import { useEffect, useState, useCallback } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useEffect, useState, useCallback, type FormEvent } from "react";
+import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
 import { getMyCartApi } from "./api/cartApi";
+import {
+  getCategoriesApi,
+  getNewestProductsApi,
+  getOnSaleProductsApi,
+  getProductsByCategoryApi,
+  searchProductsApi,
+  type CategoryDto,
+  type ProductSummaryDto,
+} from "./api/productApi";
 import { useAuth } from "./contexts/AuthContext";
-
-const API_BASE = "http://localhost:8080/api/home";
-
-interface Category {
-  categoryId: number;
-  categoryName: string;
-  slug: string;
-}
-
-interface ProductDto {
-  productId: number;
-  productName: string;
-  slug: string;
-  price: number;
-  salePrice: number | null;
-  thumbnailUrl: string | null;
-  categoryName: string | null;
-  brandName: string | null;
-}
-
-interface PageResponse<T> {
-  content: T[];
-  currentPage: number;
-  totalPages: number;
-  totalElements: number;
-  last: boolean;
-}
 
 const formatVND = (n: number | null | undefined): string =>
   n == null
@@ -38,83 +20,40 @@ const formatVND = (n: number | null | undefined): string =>
         currency: "VND",
       }).format(n);
 
-const DEMO_CATEGORIES: Category[] = [
-  { categoryId: 1, categoryName: "Áo thun", slug: "ao-thun" },
-  { categoryId: 2, categoryName: "Áo sơ mi", slug: "ao-so-mi" },
-  { categoryId: 3, categoryName: "Quần jean", slug: "quan-jean" },
-  { categoryId: 4, categoryName: "Quần tây", slug: "quan-tay" },
-  { categoryId: 5, categoryName: "Áo khoác", slug: "ao-khoac" },
-];
-
-const demoProduct = (
-  id: number,
-  name: string,
-  price: number,
-  sale: number | null,
-): ProductDto => ({
-  productId: id,
-  productName: name,
-  slug: name.toLowerCase().replace(/\s+/g, "-"),
-  price,
-  salePrice: sale,
-  thumbnailUrl: null,
-  categoryName: "Áo thun",
-  brandName: "Local Brand",
-});
-
-const DEMO_NEWEST: ProductDto[] = [
-  demoProduct(1, "Áo thun cotton basic", 259000, null),
-  demoProduct(2, "Sơ mi linen form rộng", 459000, 369000),
-  demoProduct(3, "Quần jean slimfit", 549000, null),
-  demoProduct(4, "Áo khoác bomber", 699000, 599000),
-  demoProduct(5, "Quần tây ống suông", 489000, null),
-  demoProduct(6, "Áo polo pique", 329000, null),
-  demoProduct(7, "Áo thun in họa tiết", 279000, 229000),
-  demoProduct(8, "Sơ mi caro flannel", 399000, null),
-];
-
-const DEMO_SALE: ProductDto[] = DEMO_NEWEST.filter((p) => p.salePrice != null);
-
 interface HomeData {
-  categories: Category[];
-  newest: ProductDto[];
-  sale: ProductDto[];
+  categories: CategoryDto[];
+  newest: ProductSummaryDto[];
+  sale: ProductSummaryDto[];
   loading: boolean;
-  usingDemo: boolean;
+  apiError: boolean;
 }
 
 function useHomeData(): HomeData {
-  const [categories, setCategories] = useState<Category[]>(DEMO_CATEGORIES);
-  const [newest, setNewest] = useState<ProductDto[]>(DEMO_NEWEST);
-  const [sale, setSale] = useState<ProductDto[]>(DEMO_SALE);
+  const [categories, setCategories] = useState<CategoryDto[]>([]);
+  const [newest, setNewest] = useState<ProductSummaryDto[]>([]);
+  const [sale, setSale] = useState<ProductSummaryDto[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [usingDemo, setUsingDemo] = useState<boolean>(false);
+  const [apiError, setApiError] = useState<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
       try {
-        const [catRes, newRes, saleRes] = await Promise.all([
-          fetch(`${API_BASE}/categories`),
-          fetch(`${API_BASE}/products/newest?page=0&size=8`),
-          fetch(`${API_BASE}/products/sale?page=0&size=4`),
+        const [cat, newP, saleP] = await Promise.all([
+          getCategoriesApi(),
+          getNewestProductsApi(0, 8),
+          getOnSaleProductsApi(0, 4),
         ]);
-        if (!catRes.ok || !newRes.ok || !saleRes.ok)
-          throw new Error("API error");
-
-        const cat: Category[] = await catRes.json();
-        const newP: PageResponse<ProductDto> = await newRes.json();
-        const saleP: PageResponse<ProductDto> = await saleRes.json();
 
         if (!cancelled) {
           setCategories(cat);
           setNewest(newP.content);
           setSale(saleP.content);
-          setUsingDemo(false);
+          setApiError(false);
         }
       } catch {
-        if (!cancelled) setUsingDemo(true);
+        if (!cancelled) setApiError(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -126,7 +65,7 @@ function useHomeData(): HomeData {
     };
   }, []);
 
-  return { categories, newest, sale, loading, usingDemo };
+  return { categories, newest, sale, loading, apiError };
 }
 
 function TapeNumber({ n }: { n: number }) {
@@ -137,15 +76,16 @@ function TapeNumber({ n }: { n: number }) {
   );
 }
 
-function ProductCard({ product }: { product: ProductDto }) {
+function ProductCard({ product }: { product: ProductSummaryDto }) {
   const onSale = product.salePrice != null;
   return (
-    <Link to={`/products/${product.productId}`} className="group block">
+    <Link to={`/products/${product.productId}`} className="group block" data-testid="product-card">
       <div className="relative aspect-3/4 bg-stone-200 overflow-hidden">
         {product.thumbnailUrl ? (
           <img
             src={product.thumbnailUrl}
             alt={product.productName}
+            loading="lazy"
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
         ) : (
@@ -225,15 +165,23 @@ function TopBar() {
 
 function Header({
   categories,
+  initialKeyword,
+  activeSlug,
   onSearch,
 }: {
-  categories: Category[];
+  categories: CategoryDto[];
+  initialKeyword: string;
+  activeSlug?: string;
   onSearch: (keyword: string) => void;
 }) {
-  const [keyword, setKeyword] = useState<string>("");
+  const [keyword, setKeyword] = useState<string>(initialKeyword);
   const [cartCount, setCartCount] = useState(0);
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+
+  useEffect(() => {
+    setKeyword(initialKeyword);
+  }, [initialKeyword]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -246,43 +194,50 @@ function Header({
       .catch(() => setCartCount(0));
   }, [isAuthenticated]);
 
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    onSearch(keyword);
+  }
+
   return (
     <header className="bg-stone-50 border-b border-stone-200 sticky top-0 z-30">
       <div className="max-w-7xl mx-auto px-6">
         <div className="flex items-center justify-between h-20">
-          <a href="/" className="flex items-center gap-2">
+          <Link to="/" className="flex items-center gap-2">
             <span className="text-2xl font-bold tracking-tight text-stone-900">
-              MENSWEAR
+              NOVACART
             </span>
             <span className="hidden sm:block text-[10px] tracking-[0.3em] text-stone-500 self-end pb-1">
-              FOR HIM
+              MENSWEAR
             </span>
-          </a>
+          </Link>
 
           <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-stone-700">
             {categories.slice(0, 6).map((c) => (
-              <a
+              <Link
                 key={c.categoryId}
-                href={`/category/${c.slug}`}
-                className="hover:text-orange-700 transition-colors"
+                to={`/category/${c.slug}`}
+                className={`transition-colors ${
+                  activeSlug === c.slug
+                    ? "text-orange-700 font-semibold"
+                    : "hover:text-orange-700"
+                }`}
               >
                 {c.categoryName}
-              </a>
+              </Link>
             ))}
           </nav>
 
           <div className="flex items-center gap-4">
             <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                onSearch(keyword);
-              }}
+              onSubmit={handleSubmit}
               className="hidden md:flex items-center border border-stone-300 px-3 h-10 w-56"
             >
               <input
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="Tìm sản phẩm..."
+                aria-label="Tìm sản phẩm"
                 className="w-full bg-transparent outline-none text-sm text-stone-800 placeholder-stone-400"
               />
               <button
@@ -303,6 +258,15 @@ function Header({
                 </svg>
               </button>
             </form>
+
+            {user?.roles.includes("ADMIN") && (
+              <Link
+                to="/admin"
+                className="text-xs font-semibold uppercase tracking-wider text-orange-700 hover:underline"
+              >
+                Quản trị
+              </Link>
+            )}
 
             <button
               aria-label="Tài khoản"
@@ -350,7 +314,7 @@ function Header({
   );
 }
 
-function Hero() {
+function Hero({ featuredImage }: { featuredImage?: string | null }) {
   return (
     <section className="bg-stone-900 text-stone-50">
       <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-2 gap-10 items-center py-16 md:py-24">
@@ -386,15 +350,23 @@ function Hero() {
         </div>
 
         <div className="relative aspect-4/5 bg-stone-800 flex items-center justify-center overflow-hidden">
-          <div className="absolute inset-0 flex flex-col justify-between p-6 text-stone-500 text-[10px] tracking-widest">
-            <span>S</span>
-            <span>M</span>
-            <span>L</span>
-            <span>XL</span>
-          </div>
-          <span className="text-stone-600 text-sm">
-            [ Ảnh sản phẩm nổi bật ]
-          </span>
+          {featuredImage ? (
+            <img
+              src={featuredImage}
+              alt="Bộ sưu tập thời trang nam NovaCart"
+              className="w-full h-full object-cover opacity-90"
+            />
+          ) : (
+            <>
+              <div className="absolute inset-0 flex flex-col justify-between p-6 text-stone-500 text-[10px] tracking-widest">
+                <span>S</span>
+                <span>M</span>
+                <span>L</span>
+                <span>XL</span>
+              </div>
+              <span className="text-stone-500 text-sm">NovaCart Menswear</span>
+            </>
+          )}
         </div>
       </div>
     </section>
@@ -403,10 +375,12 @@ function Hero() {
 
 function CategoryStrip({
   categories,
+  activeCategoryId,
   onSelect,
 }: {
-  categories: Category[];
-  onSelect: (category: Category) => void;
+  categories: CategoryDto[];
+  activeCategoryId?: number;
+  onSelect: (category: CategoryDto) => void;
 }) {
   return (
     <section id="categories" className="bg-stone-50 py-16">
@@ -416,39 +390,119 @@ function CategoryStrip({
           eyebrow="Bắt đầu từ đây"
           title="Loại quần áo"
         />
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          {categories.map((c) => (
-            <button
-              key={c.categoryId}
-              onClick={() => onSelect(c)}
-              className="group border border-stone-300 hover:border-stone-900 transition-colors px-4 py-8 text-left"
-            >
-              <p className="text-sm font-semibold text-stone-900 mb-1">
-                {c.categoryName}
-              </p>
-              <span className="text-xs text-stone-500 group-hover:text-orange-700 inline-flex items-center gap-1">
-                Xem ngay
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+          {categories.map((c) => {
+            const isSelected = activeCategoryId === c.categoryId;
+            return (
+              <button
+                key={c.categoryId}
+                onClick={() => onSelect(c)}
+                data-testid="category-card"
+                className={`group border transition-colors px-4 py-8 text-left ${
+                  isSelected
+                    ? "border-stone-900 bg-stone-900 text-stone-50"
+                    : "border-stone-300 hover:border-stone-900 bg-white"
+                }`}
+              >
+                <p
+                  className={`text-sm font-semibold mb-1 ${
+                    isSelected ? "text-stone-50" : "text-stone-900"
+                  }`}
                 >
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                  <polyline points="12 5 19 12 12 19" />
-                </svg>
-              </span>
-            </button>
-          ))}
+                  {c.categoryName}
+                </p>
+                <span
+                  className={`text-xs inline-flex items-center gap-1 ${
+                    isSelected
+                      ? "text-orange-400"
+                      : "text-stone-500 group-hover:text-orange-700"
+                  }`}
+                >
+                  Xem ngay
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                    <polyline points="12 5 19 12 12 19" />
+                  </svg>
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </section>
   );
 }
 
-function NewestProducts({ products }: { products: ProductDto[] }) {
+function FilteredCatalog({
+  title,
+  subtitle,
+  products,
+  totalElements,
+  loading,
+  onClear,
+}: {
+  title: string;
+  subtitle: string;
+  products: ProductSummaryDto[];
+  totalElements: number;
+  loading: boolean;
+  onClear: () => void;
+}) {
+  return (
+    <section
+      id="catalog-results"
+      data-testid="filtered-catalog"
+      className="py-12 bg-white border-b border-stone-200"
+    >
+      <div className="max-w-7xl mx-auto px-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+          <div>
+            <p className="text-[11px] uppercase tracking-[0.25em] text-orange-700 mb-1">
+              {subtitle}
+            </p>
+            <h2 className="text-2xl md:text-3xl font-semibold text-stone-900 tracking-tight">
+              {title}
+              {!loading && (
+                <span className="ml-2 text-base font-normal text-stone-500">
+                  ({totalElements} sản phẩm)
+                </span>
+              )}
+            </h2>
+          </div>
+          <button
+            onClick={onClear}
+            className="border border-stone-300 hover:border-stone-900 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-stone-700"
+          >
+            Xem tất cả
+          </button>
+        </div>
+
+        {loading ? (
+          <p className="text-sm text-stone-500 py-8">Đang tải danh sách sản phẩm...</p>
+        ) : products.length === 0 ? (
+          <div className="border border-stone-200 p-10 text-center text-stone-500 text-sm">
+            Không tìm thấy sản phẩm phù hợp.
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-10">
+            {products.map((p) => (
+              <ProductCard key={p.productId} product={p} />
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function NewestProducts({ products }: { products: ProductSummaryDto[] }) {
   return (
     <section id="newest" className="py-16 border-t border-stone-200">
       <div className="max-w-7xl mx-auto px-6">
@@ -467,7 +521,7 @@ function NewestProducts({ products }: { products: ProductDto[] }) {
   );
 }
 
-function SaleBanner({ products }: { products: ProductDto[] }) {
+function SaleBanner({ products }: { products: ProductSummaryDto[] }) {
   if (!products || products.length === 0) return null;
   return (
     <section className="py-16 bg-stone-900 text-stone-50">
@@ -500,6 +554,16 @@ function SaleBanner({ products }: { products: ProductDto[] }) {
 }
 
 function Newsletter() {
+  const [email, setEmail] = useState("");
+  const [subscribed, setSubscribed] = useState(false);
+
+  function handleSubscribe(e: FormEvent) {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setSubscribed(true);
+    setEmail("");
+  }
+
   return (
     <section className="py-16 bg-stone-50 border-t border-stone-200">
       <div className="mx-auto px-6 text-center max-w-xl">
@@ -509,19 +573,31 @@ function Newsletter() {
         <p className="text-sm text-stone-500 mb-6">
           Đăng ký email để nhận thông tin bộ sưu tập mới và mã giảm giá.
         </p>
-        <form className="flex max-w-md mx-auto border border-stone-300">
-          <input
-            type="email"
-            placeholder="email@cuaban.com"
-            className="flex-1 px-4 py-3 text-sm outline-none bg-transparent text-stone-800 placeholder-stone-400"
-          />
-          <button
-            type="submit"
-            className="bg-stone-900 text-stone-50 text-sm font-semibold px-6"
+        {subscribed ? (
+          <p className="text-sm text-green-700 font-medium">
+            Cảm ơn bạn đã đăng ký nhận tin ưu đãi từ NovaCart!
+          </p>
+        ) : (
+          <form
+            onSubmit={handleSubscribe}
+            className="flex max-w-md mx-auto border border-stone-300"
           >
-            Đăng ký
-          </button>
-        </form>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="email@cuaban.com"
+              className="flex-1 px-4 py-3 text-sm outline-none bg-transparent text-stone-800 placeholder-stone-400"
+            />
+            <button
+              type="submit"
+              className="bg-stone-900 text-stone-50 text-sm font-semibold px-6"
+            >
+              Đăng ký
+            </button>
+          </form>
+        )}
       </div>
     </section>
   );
@@ -532,7 +608,7 @@ function Footer() {
     <footer className="bg-stone-900 text-stone-400 py-12">
       <div className="max-w-7xl mx-auto px-6 grid md:grid-cols-4 gap-8 text-sm">
         <div>
-          <p className="text-stone-50 font-bold text-lg mb-3">MENSWEAR</p>
+          <p className="text-stone-50 font-bold text-lg mb-3">NOVACART</p>
           <p>Thời trang nam tối giản, chất liệu bền cho mọi ngày.</p>
         </div>
         <div>
@@ -558,35 +634,142 @@ function Footer() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-6 mt-10 pt-6 border-t border-stone-800 text-xs">
-        © {new Date().getFullYear()} Menswear. Đồ án tốt nghiệp.
+        © {new Date().getFullYear()} NovaCart Menswear.
       </div>
     </footer>
   );
 }
 
 export default function HomePage() {
-  const { categories, newest, sale, loading, usingDemo } = useHomeData();
+  const navigate = useNavigate();
+  const { slug } = useParams<{ slug?: string }>();
+  const [searchParams] = useSearchParams();
+  const searchKeyword = (searchParams.get("keyword") ?? "").trim();
 
-  const handleSearch = useCallback((keyword: string) => {
-    if (!keyword.trim()) return;
-    window.location.href = `/search?keyword=${encodeURIComponent(keyword)}`;
-  }, []);
+  const { categories, newest, sale, loading, apiError } = useHomeData();
 
-  const handleSelectCategory = useCallback((category: Category) => {
-    window.location.href = `/category/${category.slug}`;
-  }, []);
+  const activeCategory = slug
+    ? categories.find((c) => c.slug === slug)
+    : undefined;
+
+  const [filteredProducts, setFilteredProducts] = useState<ProductSummaryDto[]>([]);
+  const [filteredTotal, setFilteredTotal] = useState<number>(0);
+  const [filterLoading, setFilterLoading] = useState<boolean>(false);
+
+  const isFiltered = Boolean(searchKeyword || slug);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadFiltered() {
+      if (searchKeyword) {
+        setFilterLoading(true);
+        try {
+          const res = await searchProductsApi(searchKeyword, 0, 12);
+          if (!cancelled) {
+            setFilteredProducts(res.content);
+            setFilteredTotal(res.totalElements);
+          }
+        } catch {
+          if (!cancelled) {
+            setFilteredProducts([]);
+            setFilteredTotal(0);
+          }
+        } finally {
+          if (!cancelled) setFilterLoading(false);
+        }
+        return;
+      }
+
+      if (slug && activeCategory) {
+        setFilterLoading(true);
+        try {
+          const res = await getProductsByCategoryApi(activeCategory.categoryId, 0, 12);
+          if (!cancelled) {
+            setFilteredProducts(res.content);
+            setFilteredTotal(res.totalElements);
+          }
+        } catch {
+          if (!cancelled) {
+            setFilteredProducts([]);
+            setFilteredTotal(0);
+          }
+        } finally {
+          if (!cancelled) setFilterLoading(false);
+        }
+      }
+    }
+
+    loadFiltered();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchKeyword, slug, activeCategory]);
+
+  const handleSearch = useCallback(
+    (keyword: string) => {
+      const trimmed = keyword.trim();
+      if (!trimmed) {
+        navigate("/");
+        return;
+      }
+      navigate(`/search?keyword=${encodeURIComponent(trimmed)}`);
+    },
+    [navigate],
+  );
+
+  const handleSelectCategory = useCallback(
+    (category: CategoryDto) => {
+      navigate(`/category/${category.slug}`);
+    },
+    [navigate],
+  );
+
+  const handleClearFilter = useCallback(() => {
+    navigate("/");
+  }, [navigate]);
+
+  const featuredImage = newest[0]?.thumbnailUrl ?? null;
 
   return (
     <div className="min-h-screen bg-stone-50 font-sans">
-      {usingDemo && !loading && (
+      {apiError && !loading && (
         <div className="bg-orange-100 text-orange-800 text-xs text-center py-2 px-4">
-          Đang hiển thị dữ liệu mẫu — không kết nối được API tại {API_BASE}
+          Không kết nối được tới máy chủ API NovaCart. Vui lòng kiểm tra backend trên cổng 8081.
         </div>
       )}
       <TopBar />
-      <Header categories={categories} onSearch={handleSearch} />
-      <Hero />
-      <CategoryStrip categories={categories} onSelect={handleSelectCategory} />
+      <Header
+        categories={categories}
+        initialKeyword={searchKeyword}
+        activeSlug={slug}
+        onSearch={handleSearch}
+      />
+
+      {isFiltered ? (
+        <FilteredCatalog
+          title={
+            searchKeyword
+              ? `Kết quả tìm kiếm: "${searchKeyword}"`
+              : activeCategory
+                ? activeCategory.categoryName
+                : "Danh mục sản phẩm"
+          }
+          subtitle={searchKeyword ? "Tìm kiếm sản phẩm" : "Danh mục"}
+          products={filteredProducts}
+          totalElements={filteredTotal}
+          loading={filterLoading || (Boolean(slug) && loading)}
+          onClear={handleClearFilter}
+        />
+      ) : (
+        <Hero featuredImage={featuredImage} />
+      )}
+
+      <CategoryStrip
+        categories={categories}
+        activeCategoryId={activeCategory?.categoryId}
+        onSelect={handleSelectCategory}
+      />
       <NewestProducts products={newest} />
       <SaleBanner products={sale} />
       <Newsletter />

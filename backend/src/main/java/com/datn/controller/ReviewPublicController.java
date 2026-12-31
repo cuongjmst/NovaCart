@@ -20,7 +20,9 @@ public class ReviewPublicController {
             @PathVariable Long productId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(reviewService.getByProduct(productId, page, size));
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        return ResponseEntity.ok(reviewService.getByProduct(productId, safePage, safeSize));
     }
 
     @GetMapping("/summary")

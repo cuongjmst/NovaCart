@@ -11,8 +11,11 @@ const STATUS_LABEL: Record<string, string> = {
   PENDING: 'Chờ xác nhận',
   CONFIRMED: 'Đã xác nhận',
   SHIPPING: 'Đang giao',
+  DELIVERED: 'Đã giao',
   COMPLETED: 'Hoàn tất',
   CANCELLED: 'Đã huỷ',
+  RETURN_REQUESTED: 'Yêu cầu trả hàng',
+  RETURNED: 'Đã hoàn trả',
 }
 
 // Khớp CHÍNH XÁC với ALLOWED_TRANSITIONS bên AdminOrderService — chỉ hiện
@@ -20,9 +23,12 @@ const STATUS_LABEL: Record<string, string> = {
 const NEXT_STATUS: Record<string, string[]> = {
   PENDING: ['CONFIRMED', 'CANCELLED'],
   CONFIRMED: ['SHIPPING', 'CANCELLED'],
-  SHIPPING: ['COMPLETED'],
+  SHIPPING: ['DELIVERED', 'COMPLETED'],
+  DELIVERED: ['COMPLETED', 'RETURN_REQUESTED'],
   COMPLETED: [],
   CANCELLED: [],
+  RETURN_REQUESTED: ['RETURNED', 'COMPLETED'],
+  RETURNED: [],
 }
 
 export default function AdminOrdersPage() {
@@ -95,11 +101,11 @@ export default function AdminOrdersPage() {
                 <tr key={o.orderId}>
                   <td className="px-4 py-3 font-medium">#{o.orderId}</td>
                   <td className="px-4 py-3">
-                    {o.buyerUsername}
-                    <div className="text-xs text-stone-400">{o.buyerEmail}</div>
+                    {o.buyerUsername ?? 'Khách lẻ (POS)'}
+                    <div className="text-xs text-stone-400">{o.buyerEmail ?? '—'}</div>
                   </td>
                   <td className="px-4 py-3">{formatVnd(o.totalAmount)}</td>
-                  <td className="px-4 py-3">{STATUS_LABEL[o.status]}</td>
+                  <td className="px-4 py-3">{STATUS_LABEL[o.status] ?? o.status}</td>
                   <td className="px-4 py-3 text-stone-500">
                     {new Date(o.createdAt).toLocaleDateString('vi-VN')}
                   </td>

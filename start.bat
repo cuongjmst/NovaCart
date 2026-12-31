@@ -1,13 +1,14 @@
 @echo off
+title NovaCart Launcher
 
-start "Backend - Spring Boot" cmd /k "cd backend && title Backend Server && ./mvnw spring-boot:run"
+start "NovaCart Backend (8081)" cmd /k "cd /d %~dp0backend && title NovaCart Backend (8081) && mvnw.cmd spring-boot:run"
 
 timeout /t 3 /nobreak >nul
 
-start "Frontend - Vite React" cmd /k "cd frontend && title Frontend Server && npm run dev"
+start "NovaCart Frontend (5174)" cmd /k "cd /d %~dp0frontend && title NovaCart Frontend (5174) && npm run dev"
 
 echo.
-echo   - Backend chay o: http://localhost:8080
-echo   - Frontend chay o: http://localhost:5173
-echo   (Cam tat 2 cua so hien len)
+echo   - Backend API:  http://localhost:8081
+echo   - Frontend Web: http://localhost:5174
+echo   (Giu mo 2 cua so server trong khi su dung)
 pause

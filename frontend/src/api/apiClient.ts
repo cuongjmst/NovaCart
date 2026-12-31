@@ -1,9 +1,8 @@
 import axios from 'axios'
 
-// Base URL của backend Spring Boot. Nên đưa qua biến môi trường (.env) khi
-// deploy thật (VITE_API_BASE_URL), để dev/staging/production trỏ khác nhau
-// mà không cần sửa code.
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api'
+// Base URL của backend Spring Boot. Mặc định dùng '/api' đi qua Vite proxy
+// (-> http://localhost:8081) ở dev, hoặc cấu hình VITE_API_BASE_URL khi deploy tách domain.
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
 
 export const apiClient = axios.create({
   baseURL: BASE_URL,

@@ -8,16 +8,22 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   PENDING: 'Chờ xác nhận',
   CONFIRMED: 'Đã xác nhận',
   SHIPPING: 'Đang giao',
+  DELIVERED: 'Đã giao',
   COMPLETED: 'Hoàn tất',
   CANCELLED: 'Đã huỷ',
+  RETURN_REQUESTED: 'Yêu cầu trả hàng',
+  RETURNED: 'Đã hoàn trả',
 }
 
 const STATUS_COLOR: Record<OrderStatus, string> = {
   PENDING: 'bg-amber-100 text-amber-800',
   CONFIRMED: 'bg-blue-100 text-blue-800',
   SHIPPING: 'bg-purple-100 text-purple-800',
+  DELIVERED: 'bg-teal-100 text-teal-800',
   COMPLETED: 'bg-green-100 text-green-800',
   CANCELLED: 'bg-stone-200 text-stone-600',
+  RETURN_REQUESTED: 'bg-orange-100 text-orange-800',
+  RETURNED: 'bg-red-100 text-red-700',
 }
 
 export default function OrdersPage() {

@@ -13,7 +13,7 @@ const EMPTY_FORM: AdminVoucherPayload = {
   code: '',
   discountType: 'PERCENT',
   discountValue: 10,
-  minOrderAmount: null,
+  minOrderValue: null,
   maxDiscountAmount: null,
   usageLimit: null,
   isActive: true,
@@ -101,7 +101,7 @@ export default function AdminVouchersPage() {
                   <td className="px-4 py-3">
                     {v.discountType === 'PERCENT' ? `${v.discountValue}%` : formatVnd(v.discountValue)}
                   </td>
-                  <td className="px-4 py-3">{v.minOrderAmount ? formatVnd(v.minOrderAmount) : '—'}</td>
+                  <td className="px-4 py-3">{v.minOrderValue ? formatVnd(v.minOrderValue) : '—'}</td>
                   <td className="px-4 py-3">
                     {v.usedCount} / {v.usageLimit ?? '∞'}
                   </td>
@@ -146,11 +146,11 @@ export default function AdminVouchersPage() {
               />
               <select
                 value={form.discountType}
-                onChange={(e) => setForm({ ...form, discountType: e.target.value as 'PERCENT' | 'FIXED' })}
+                onChange={(e) => setForm({ ...form, discountType: e.target.value as 'PERCENT' | 'AMOUNT' })}
                 className="w-full border border-stone-300 px-3 py-2 text-sm"
               >
                 <option value="PERCENT">Giảm theo % </option>
-                <option value="FIXED">Giảm số tiền cố định</option>
+                <option value="AMOUNT">Giảm số tiền cố định</option>
               </select>
               <input
                 type="number"
@@ -162,8 +162,8 @@ export default function AdminVouchersPage() {
               <input
                 type="number"
                 placeholder="Đơn hàng tối thiểu (bỏ trống nếu không giới hạn)"
-                value={form.minOrderAmount ?? ''}
-                onChange={(e) => setForm({ ...form, minOrderAmount: e.target.value ? Number(e.target.value) : null })}
+                value={form.minOrderValue ?? ''}
+                onChange={(e) => setForm({ ...form, minOrderValue: e.target.value ? Number(e.target.value) : null })}
                 className="w-full border border-stone-300 px-3 py-2 text-sm"
               />
               {form.discountType === 'PERCENT' && (

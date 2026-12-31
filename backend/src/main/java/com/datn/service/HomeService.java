@@ -47,7 +47,7 @@ public class HomeService {
     }
 
     public PageResponse<ProductResponse> getProductsByCategory(Integer categoryId, Pageable pageable) {
-        Page<Product> page = productRepository.findByStatusAndCategory_CategoryIdOrderByCreatedAtDesc(
+        Page<Product> page = productRepository.findByStatusAndCategoryTreeOrderByCreatedAtDesc(
                 Product.Status.ACTIVE, categoryId, pageable);
         return PageResponse.from(page.map(this::toProductResponse));
     }

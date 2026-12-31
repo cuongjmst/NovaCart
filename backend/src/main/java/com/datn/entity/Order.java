@@ -28,11 +28,14 @@ public class Order {
 
     /** Trạng thái xử lý đơn hàng, đi theo đúng 1 chiều (không nhảy cóc ngược lại). */
     public enum Status {
-        PENDING,     // vừa đặt, chờ xác nhận
-        CONFIRMED,   // đã xác nhận, chuẩn bị hàng
-        SHIPPING,    // đang giao
-        COMPLETED,   // đã giao thành công
-        CANCELLED    // đã huỷ (chỉ huỷ được khi còn PENDING/CONFIRMED)
+        PENDING,          // vừa đặt, chờ xác nhận
+        CONFIRMED,        // đã xác nhận, chuẩn bị hàng
+        SHIPPING,         // đang giao
+        DELIVERED,        // đã giao tới khách
+        COMPLETED,        // đã hoàn tất
+        CANCELLED,        // đã huỷ (chỉ huỷ được khi còn PENDING/CONFIRMED)
+        RETURN_REQUESTED, // khách yêu cầu trả hàng
+        RETURNED          // đã hoàn trả
     }
 
     public enum PaymentMethod {
@@ -63,17 +66,17 @@ public class Order {
     private String orderCode;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "user_id")
     private User user;
 
     // ----- snapshot địa chỉ giao hàng tại thời điểm đặt -----
-    @Column(name = "receiver_name", nullable = false, length = 100)
+    @Column(name = "receiver_name", length = 100)
     private String receiverName;
 
-    @Column(name = "phone", nullable = false, length = 20)
+    @Column(name = "phone", length = 20)
     private String phone;
 
-    @Column(name = "shipping_address", nullable = false, length = 500)
+    @Column(name = "shipping_address", length = 500)
     private String shippingAddress;
     // ----- hết phần snapshot -----
 

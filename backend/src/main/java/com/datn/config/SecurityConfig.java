@@ -1,11 +1,15 @@
 package com.datn.config;
 
 import com.datn.security.JwtAuthFilter;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -16,22 +20,22 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * Cấu hình trung tâm của Spring Security cho toàn bộ backend.
- * Thay thế hoàn toàn CorsConfig cũ (đã xoá) vì khi có Security, CORS phải
- * được khai báo NGAY TRONG SecurityFilterChain, nếu không request preflight
- * (OPTIONS) sẽ bị Security chặn trước khi tới được CorsConfig kiểu cũ.
+ * Cấu hình trung tâm của Spring Security cho toàn bộ backend NovaCart.
+ * Bao gồm JWT stateless auth, phân quyền theo role, CORS cấu hình qua env,
+ * HTTP security headers chuẩn ATTT và JSON error response cho 401/403.
  */
 @Configuration
 @EnableWebSecurity
-// Cho phép dùng @PreAuthorize("hasRole('ADMIN')") ngay trên method của
-// Controller/Service
 @EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
@@ -39,11 +43,14 @@ public class SecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
     private final UserDetailsService userDetailsService;
 
+    @Value("${app.cors.allowed-origins:http://localhost:5174,http://127.0.0.1:5174}")
+    private String allowedOrigins;
+
     /**
-     * Danh sách API KHÔNG cần đăng nhập (đăng ký, đăng nhập, xem trang chủ/sản
-     * phẩm...).
+     * Danh sách API công khai KHÔNG cần đăng nhập (health, đăng ký, đăng nhập, storefront).
      */
     private static final String[] PUBLIC_ENDPOINTS = {
+            "/api/health",
             "/api/auth/**",
             "/api/home/**"
     };
@@ -51,40 +58,43 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // API thuần REST dùng JWT -> không cần bảo vệ CSRF kiểu session/cookie truyền
-                // thống
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-                // Không dùng HttpSession để lưu trạng thái đăng nhập -> mỗi request tự chứng
-                // minh
-                // danh tính qua JWT (stateless, đúng chuẩn REST, dễ scale nhiều instance
-                // backend)
+                .headers(headers -> headers
+                        .contentTypeOptions(Customizer.withDefaults())
+                        .frameOptions(frame -> frame.deny())
+                        .referrerPolicy(referrer -> referrer
+                                .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            response.getWriter().write(
+                                    "{\"status\":401,\"message\":\"Vui lòng đăng nhập để tiếp tục\"}");
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            response.getWriter().write(
+                                    "{\"status\":403,\"message\":\"Bạn không có quyền truy cập tài nguyên này\"}");
+                        }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
-                        // Toàn bộ API quản trị (CRUD sản phẩm, quản lý đơn hàng, quản lý user)
-                        // CHỈ user có role ADMIN mới gọi được — kiểm tra ngay ở tầng route,
-                        // trước khi request kịp chạm vào Controller/Service
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
-                // Chèn filter đọc JWT vào TRƯỚC filter login-form mặc định của Spring Security
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 
-    /**
-     * Mã hoá mật khẩu 1 chiều bằng BCrypt (đúng như comment sẵn trong entity User).
-     */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
-    /**
-     * Provider nối UserDetailsService (đọc DB) với PasswordEncoder (so khớp hash)
-     * khi login.
-     */
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
@@ -92,23 +102,24 @@ public class SecurityConfig {
         return provider;
     }
 
-    /** Bean trung tâm để AuthController gọi khi xử lý POST /api/auth/login. */
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
         return config.getAuthenticationManager();
     }
 
-    /**
-     * Cấu hình CORS y hệt CorsConfig cũ: chỉ cho phép frontend chạy ở
-     * localhost:5173 gọi API.
-     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        List<String> origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:5173"));
+        configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("*"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"));
         configuration.setAllowCredentials(true);
+        configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

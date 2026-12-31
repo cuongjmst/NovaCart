@@ -175,9 +175,11 @@ public class OrderService {
      * gần như không trùng, cộng thêm số ngẫu nhiên để an toàn hơn nếu 2 đơn
      * được tạo trong cùng 1 mili-giây (hiếm nhưng vẫn có thể xảy ra khi tải cao).
      */
+    private static final java.security.SecureRandom SECURE_RANDOM = new java.security.SecureRandom();
+
     private String generateOrderCode() {
         long timestamp = System.currentTimeMillis();
-        int random = new java.util.Random().nextInt(9000) + 1000;
+        int random = SECURE_RANDOM.nextInt(9000) + 1000;
         return "DH" + timestamp + random;
     }
 

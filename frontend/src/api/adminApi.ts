@@ -128,15 +128,15 @@ export async function deleteAdminBrandApi(brandId: number) {
 
 export interface AdminOrderDto {
   orderId: number
-  buyerUserId: number
-  buyerUsername: string
-  buyerEmail: string
-  receiverName: string
-  phone: string
-  shippingAddress: string
+  buyerUserId: number | null
+  buyerUsername: string | null
+  buyerEmail: string | null
+  receiverName: string | null
+  phone: string | null
+  shippingAddress: string | null
   totalAmount: number
-  status: 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED'
-  paymentMethod: 'COD' | 'BANK_TRANSFER'
+  status: 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED' | 'RETURN_REQUESTED' | 'RETURNED'
+  paymentMethod: 'COD' | 'BANK_TRANSFER' | 'VNPAY' | 'MOMO'
   note: string | null
   createdAt: string
   items: { productName: string; size: string; color: string; unitPrice: number; quantity: number; subtotal: number }[] | null
@@ -164,9 +164,9 @@ export async function updateAdminOrderStatusApi(orderId: number, status: string)
 export interface AdminVoucherDto {
   voucherId: number
   code: string
-  discountType: 'PERCENT' | 'FIXED'
+  discountType: 'PERCENT' | 'AMOUNT'
   discountValue: number
-  minOrderAmount: number | null
+  minOrderValue: number | null
   maxDiscountAmount: number | null
   startDate: string | null
   endDate: string | null
@@ -177,9 +177,9 @@ export interface AdminVoucherDto {
 
 export interface AdminVoucherPayload {
   code: string
-  discountType: 'PERCENT' | 'FIXED'
+  discountType: 'PERCENT' | 'AMOUNT'
   discountValue: number
-  minOrderAmount?: number | null
+  minOrderValue?: number | null
   maxDiscountAmount?: number | null
   startDate?: string | null
   endDate?: string | null

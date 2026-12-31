@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.function.Function;
@@ -26,9 +27,9 @@ public class JwtService {
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.expiration-ms}") long expirationMs) {
-        // HS256 yêu cầu key tối thiểu 256 bit -> secret trong application.properties
-        // phải đủ dài, nếu không sẽ ném exception ngay lúc khởi động app (fail-fast, tốt hơn lỗi ngầm lúc runtime)
-        this.signingKey = Keys.hmacShaKeyFor(secret.getBytes());
+        // HS256 yêu cầu key tối thiểu 256 bit -> secret phải đủ dài (>= 32 bytes),
+        // nếu không sẽ ném exception ngay lúc khởi động app (fail-fast)
+        this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
     }
 

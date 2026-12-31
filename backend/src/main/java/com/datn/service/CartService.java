@@ -29,6 +29,7 @@ public class CartService {
 
     // ================== XEM GIỎ HÀNG ==================
 
+    @Transactional
     public CartResponse getMyCart(Long userId) {
         Cart cart = getOrCreateCart(userId);
         return toResponse(cart);
